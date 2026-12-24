@@ -21,26 +21,34 @@ import org.schabi.newpipe.extractor.stream.VideoStream
  * Son varios segundos por video. NewPipeExtractor vive dentro de la app y hace una sola consulta,
  * así que tarda mucho menos. yt-dlp sigue ahí de respaldo por si esto falla algún día.
  */
-class NewPipeStreamResolver(private val client: OkHttpClient) {
+class NewPipeStreamResolver(
+    private val client: OkHttpClient,
+    /**
+     * La misma respuesta de YouTube trae también el canal y los relacionados: se entrega aquí para
+     * no tener que volver a preguntar al abrir el reproductor.
+     */
+    private val onInfo: (StreamInfo) -> Unit = {},
+) {
 
     /**
-     * Los enlaces de [url] con la mejor imagen que no pase de [maxHeight], o solo el sonido con
-     * [audioOnly]. null si no es un video de YouTube o si no hay ningún formato que nos sirva.
+     * Todos los formatos de [url] que sabemos reproducir. null si no es un video de YouTube.
+     *
+     * Se devuelven todos, y no solo el que se quiere ahora, porque YouTube los manda en la misma
+     * respuesta: así pasar de audio a video, o de calidad, no obliga a preguntar otra vez.
      *
      * Lanza si YouTube o la red fallan: quien llama decide si prueba con yt-dlp.
      */
-    suspend fun resolve(url: String, audioOnly: Boolean, maxHeight: Int): StreamSource? {
+    internal suspend fun formats(url: String): StreamFormats? {
         if (!isYouTube(url)) return null
         // runInterruptible: si el usuario toca otro video, se corta la consulta en marcha.
         return runInterruptible(Dispatchers.IO) {
             NewPipeSetup.ensure(client)
             val info = StreamInfo.getInfo(ServiceList.YouTube, url)
-            pickStream(
+            onInfo(info)
+            StreamFormats(
                 videoOnly = info.videoOnlyStreams.mapNotNull { it.toOption() },
                 audio = info.audioStreams.mapNotNull { it.toOption() },
                 muxed = info.videoStreams.mapNotNull { it.toOption() },
-                audioOnly = audioOnly,
-                maxHeight = maxHeight,
             )
         }
     }
@@ -64,6 +72,16 @@ internal data class StreamOption(
     /** false en los doblajes y audiodescripciones: sin él se colaría otro idioma. */
     val isOriginalAudio: Boolean = true,
 )
+
+/** Los formatos de un video, de los que se saca el de cada modo y calidad con [pick]. */
+internal data class StreamFormats(
+    val videoOnly: List<StreamOption>,
+    val audio: List<StreamOption>,
+    val muxed: List<StreamOption>,
+) {
+    fun pick(audioOnly: Boolean, maxHeight: Int): StreamSource? =
+        pickStream(videoOnly, audio, muxed, audioOnly, maxHeight)
+}
 
 /**
  * Elige qué formatos reproducir. Sigue el mismo orden que se le pide a yt-dlp

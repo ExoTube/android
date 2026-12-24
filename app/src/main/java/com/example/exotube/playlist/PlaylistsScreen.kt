@@ -39,6 +39,7 @@ import com.example.exotube.R
 import com.example.exotube.domain.model.MediaType
 import com.example.exotube.domain.model.Playlist
 import com.example.exotube.domain.model.PlaylistCover
+import com.example.exotube.likes.LikedArtwork
 import com.example.exotube.ui.components.MediaArtwork
 import com.example.exotube.ui.theme.ExoTubeTheme
 import java.io.File
@@ -47,17 +48,20 @@ import java.io.File
 @Composable
 fun PlaylistsScreen(
     state: PlaylistsUiState,
+    likedCount: Int,
+    onOpenLiked: () -> Unit,
     onOpenPlaylist: (Long) -> Unit,
     onCreatePlaylist: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
+    val playlistCount = state.playlists.size + 1 // con "Me gusta", que siempre está
     LazyColumn(contentPadding = contentPadding, modifier = modifier.fillMaxSize()) {
         item {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) {
                 Text(stringResource(R.string.nav_playlists), style = MaterialTheme.typography.headlineLarge)
                 Text(
-                    text = pluralStringResource(R.plurals.playlist_count, state.playlists.size, state.playlists.size),
+                    text = pluralStringResource(R.plurals.playlist_count, playlistCount, playlistCount),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -70,6 +74,15 @@ fun PlaylistsScreen(
                 subtitle = null,
                 onClick = onCreatePlaylist,
                 modifier = Modifier.tourSpot(TourSpot.PLAYLISTS_NEW),
+            )
+        }
+        // Siempre la primera y siempre ahí, aunque esté vacía: es donde va lo del corazón.
+        item {
+            PlaylistRowLayout(
+                artwork = { LikedArtwork(Modifier.size(56.dp)) },
+                title = stringResource(R.string.liked_title),
+                subtitle = pluralStringResource(R.plurals.playlist_song_count, likedCount, likedCount),
+                onClick = onOpenLiked,
             )
         }
         when {
@@ -192,6 +205,8 @@ private fun PlaylistsScreenPreview() {
                 ),
                 isLoading = false,
             ),
+            likedCount = 3,
+            onOpenLiked = {},
             onOpenPlaylist = {},
             onCreatePlaylist = {},
             contentPadding = PaddingValues(),

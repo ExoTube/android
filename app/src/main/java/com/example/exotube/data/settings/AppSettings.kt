@@ -72,6 +72,29 @@ class AppSettings(context: Context, allTourIds: Set<String>) {
         _libraryVisibility.value = visibility
     }
 
+    private val _songColors = MutableStateFlow(preferences.getBoolean(KEY_SONG_COLORS, true))
+
+    /** Si, mientras suena algo, la app se pinta con los colores de su portada. */
+    val songColors: StateFlow<Boolean> = _songColors.asStateFlow()
+
+    fun setSongColors(enabled: Boolean) {
+        preferences.edit { putBoolean(KEY_SONG_COLORS, enabled) }
+        _songColors.value = enabled
+    }
+
+    private val _audioOnly = MutableStateFlow(preferences.getBoolean(KEY_AUDIO_ONLY, false))
+
+    /**
+     * Audio o video: lo último que se eligió en el reproductor (o con "Ahorrar datos" en Explorar)
+     * vale para lo siguiente que se ponga, como en Spotify.
+     */
+    val audioOnly: StateFlow<Boolean> = _audioOnly.asStateFlow()
+
+    fun setAudioOnly(audioOnly: Boolean) {
+        preferences.edit { putBoolean(KEY_AUDIO_ONLY, audioOnly) }
+        _audioOnly.value = audioOnly
+    }
+
     private val _shares = MutableStateFlow(preferences.getInt(KEY_SHARES, 0))
 
     /** Cuántas veces se ha compartido ExoTube desde Ajustes: con [SHARES_TO_UNLOCK] se desbloquea el fondo propio. */
@@ -181,6 +204,8 @@ class AppSettings(context: Context, allTourIds: Set<String>) {
         private const val KEY_BG_DIM = "fondo_oscuro"
         private const val KEY_BG_VERSION = "fondo_version"
         private const val KEY_THEME = "tema"
+        private const val KEY_SONG_COLORS = "colores_de_la_cancion"
+        private const val KEY_AUDIO_ONLY = "solo_audio"
         private const val KEY_MIN_AUDIO_SECONDS = "duracion_minima"
         private const val KEY_HIDE_VOICE_NOTES = "ocultar_notas_de_voz"
         private const val KEY_SEEN_TOURS = "tutorial_visto"

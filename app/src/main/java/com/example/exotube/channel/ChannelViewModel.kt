@@ -53,6 +53,8 @@ class ChannelViewModel(
     private val channels: ChannelRepository,
     private val catalog: OnlineCatalogRepository,
     private val isMeteredConnection: () -> Boolean,
+    /** Audio o video, lo que se eligió la última vez en el reproductor o en Explorar. */
+    private val audioOnly: () -> Boolean = { false },
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<ChannelUiState>(ChannelUiState.Loading)
@@ -110,15 +112,16 @@ class ChannelViewModel(
         resolveJob?.cancel()
         resolveJob = viewModelScope.launch {
             update { it.copy(resolvingId = video.id) }
+            val audioOnly = audioOnly()
             val result = catalog.resolveStream(
                 video = video,
-                audioOnly = false,
+                audioOnly = audioOnly,
                 maxHeight = VideoQuality.AUTO.heightFor(isMeteredConnection()),
             )
             update { it.copy(resolvingId = null) }
             _events.send(
                 result.fold(
-                    onSuccess = { ExploreEvent.Play(video, it, audioOnly = false) },
+                    onSuccess = { ExploreEvent.Play(video, it, audioOnly) },
                     onFailure = { ExploreEvent.ResolveFailed(it as? MediaError ?: MediaError.Unknown(it)) },
                 ),
             )
@@ -140,6 +143,7 @@ class ChannelViewModel(
                     channels = app.container.channels,
                     catalog = app.container.onlineCatalog,
                     isMeteredConnection = app.container.connection::isMetered,
+                    audioOnly = { app.container.settings.audioOnly.value },
                 )
             }
         }

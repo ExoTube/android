@@ -101,7 +101,7 @@ class MediaStoreLibraryRepository(context: Context) : LibraryRepository {
                 val displayName = cursor.getString(nameIndex).orEmpty()
                 items += LibraryItem(
                     id = id,
-                    uri = ContentUris.withAppendedId(collection, id).toString(),
+                    uri = libraryUri(id, type),
                     title = cursor.getString(titleIndex)?.takeIf { it.isNotBlank() }
                         ?: displayName.substringBeforeLast('.'),
                     artist = cursor.getString(artistIndex)?.takeIf { it.isNotBlank() && it != UNKNOWN_TAG },
@@ -160,10 +160,17 @@ class MediaStoreLibraryRepository(context: Context) : LibraryRepository {
         if (index < 0 || isNull(index)) return null
         val raw = getInt(index)
         return (if (raw > 1_000) raw % 1_000 else raw).takeIf { it > 0 }
-    }
+    }}
 
-    private fun collection(type: MediaType): Uri = when (type) {
-        MediaType.VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-        MediaType.AUDIO -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-    }
+/** La tabla de MediaStore donde está cada tipo de archivo. */
+private fun collection(type: MediaType): Uri = when (type) {
+    MediaType.VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+    MediaType.AUDIO -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
 }
+
+/**
+ * La Uri con la que toda la app se refiere al archivo [id]. Al guardar una descarga, Android da
+ * otra distinta para el mismo archivo: hay que pasarla por aquí antes de compararla con nada.
+ */
+internal fun libraryUri(id: Long, type: MediaType): String =
+    ContentUris.withAppendedId(collection(type), id).toString()

@@ -15,13 +15,13 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import com.example.exotube.album.AlbumsViewModel
 import com.example.exotube.player.PlayerViewModel
@@ -30,7 +30,9 @@ import com.example.exotube.ui.AppShell
 import com.example.exotube.ui.theme.ExoTubeTheme
 import com.example.exotube.ui.theme.LocalWallpaper
 import com.example.exotube.ui.theme.Wallpaper
+import com.example.exotube.ui.theme.rememberSongLook
 import com.example.exotube.ui.theme.resolveLook
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /** Única Activity de la app principal: las pantallas son destinos de navegación dentro de ella. */
@@ -68,8 +70,16 @@ class MainActivity : ComponentActivity() {
             val image by produceState<ImageBitmap?>(null, look.background?.version) {
                 value = if (look.background != null) container.customBackgroundStore.load()?.asImageBitmap() else null
             }
-            val wallpaper = look.background?.let { bg -> image?.let { Wallpaper(it, bg.dim) } }
-            ExoTubeTheme(look.colorScheme) {
+            // Mientras hay algo puesto, la app entera toma los colores de su portada; sin nada
+            // sonando vuelve el tema, o el fondo propio, que se haya elegido.
+            val songColors by container.settings.songColors.collectAsStateWithLifecycle()
+            val player by playerViewModel.player.collectAsStateWithLifecycle()
+            val songLook = rememberSongLook(player, enabled = songColors)
+            val wallpaper = remember(look.background, image, songLook) {
+                songLook?.let { Wallpaper(it.backdrop, dim = 0f, isSong = true) }
+                    ?: look.background?.let { bg -> image?.let { Wallpaper(it, bg.dim) } }
+            }
+            ExoTubeTheme(songLook?.colorScheme ?: look.colorScheme) {
                 CompositionLocalProvider(LocalWallpaper provides wallpaper) {
                     AppShell(
                         playerViewModel = playerViewModel,
@@ -114,6 +124,10 @@ class MainActivity : ComponentActivity() {
      */
     private fun watchPlayerForPictureInPicture() {
         if (!supportsPictureInPicture || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        // Pasar un video a "Audio" también cambia si conviene: sin imagen no hay ventanita que abrir.
+        lifecycleScope.launch {
+            combine(playerViewModel.online, playerViewModel.hidePicture) { _, _ -> }.collect { updateAutoEnter() }
+        }
         lifecycleScope.launch {
             playerViewModel.player.collect { player ->
                 player ?: return@collect
@@ -141,7 +155,6 @@ class MainActivity : ComponentActivity() {
 
     private fun isPlayingVideo(): Boolean {
         val player = playerViewModel.player.value ?: return false
-        return player.isPlaying &&
-            player.currentMediaItem?.mediaMetadata?.mediaType == MediaMetadata.MEDIA_TYPE_VIDEO
+        return player.isPlaying && playerViewModel.showsPicture()
     }
 }

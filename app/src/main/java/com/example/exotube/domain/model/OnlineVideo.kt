@@ -68,3 +68,6 @@ sealed interface StreamSource {
         override val urls: List<String> get() = listOf(videoUrl, audioUrl)
     }
 }
+
+/** Lo que va debajo de un video: su canal (null si no se pudo saber) y los relacionados. */
+data class VideoDetails(val channel: OnlineChannel?, val related: List<OnlineVideo>)

@@ -3,26 +3,25 @@ package com.example.exotube.player
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,18 +38,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaMetadata
@@ -67,11 +63,10 @@ import com.example.exotube.ui.tour.TourSpot
 import com.example.exotube.ui.tour.tourSpot
 import com.example.exotube.R
 import com.example.exotube.domain.model.MediaType
-import com.example.exotube.domain.model.OnlineVideo
-import com.example.exotube.domain.model.VideoQuality
 import com.example.exotube.ui.components.MediaArtwork
 import com.example.exotube.ui.components.PlayingBars
 import com.example.exotube.ui.formatDuration
+import com.example.exotube.ui.theme.glassOr
 
 // Los remember…State de Media3 escuchan al Player y recomponen solo lo necesario:
 // no hace falta copiar el estado del reproductor a un ViewModel.
@@ -81,7 +76,13 @@ import com.example.exotube.ui.formatDuration
  * No aplica los márgenes de la barra del sistema: los gestiona quien la coloca (AppShell).
  */
 @Composable
-fun MiniPlayer(player: Player, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun MiniPlayer(
+    player: Player,
+    isLiked: Boolean,
+    onToggleLike: () -> Unit,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val current = rememberCurrentMediaItemState(player)
     if (current.mediaItem == null) return // cola vacía: no hay nada que enseñar
     val playPause = rememberPlayPauseButtonState(player)
@@ -91,7 +92,8 @@ fun MiniPlayer(player: Player, onOpen: () -> Unit, modifier: Modifier = Modifier
     Surface(
         onClick = onOpen,
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = glassOr(MaterialTheme.colorScheme.surfaceContainerHigh),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier
             .padding(horizontal = 8.dp, vertical = 8.dp)
             .fillMaxWidth()
@@ -129,6 +131,7 @@ fun MiniPlayer(player: Player, onOpen: () -> Unit, modifier: Modifier = Modifier
                         )
                     }
                 }
+                IconButton(onClick = onToggleLike) { LikeIcon(isLiked) }
                 IconButton(onClick = playPause::onClick, enabled = playPause.isEnabled) {
                     PlayPauseIcon(playPause, tint = MaterialTheme.colorScheme.primary)
                 }
@@ -150,45 +153,23 @@ fun MiniPlayer(player: Player, onOpen: () -> Unit, modifier: Modifier = Modifier
     }
 }
 
-/** Pantalla completa "Reproduciendo". Si el archivo es un video, lo muestra en lugar de la carátula. */
+/** El corazón: relleno y del color de la canción cuando gusta; al ponerlo da un saltito. */
 @Composable
-fun NowPlayingScreen(
-    player: Player,
-    repeatPlan: RepeatPlan,
-    onCycleRepeat: () -> Unit,
-    onOpenEqualizer: () -> Unit,
-    onEnterFullscreen: () -> Unit,
-    /** null si el teléfono no admite la ventana flotante. */
-    onEnterPictureInPicture: (() -> Unit)?,
-    onCollapse: () -> Unit,
-    /** El video en línea que suena, si lo es; null con los archivos del teléfono. */
-    online: OnlinePlayback?,
-    onChangeQuality: (VideoQuality) -> Unit,
-    modifier: Modifier = Modifier,
-    /** Abrir el canal del video en línea que suena; null si no aplica. */
-    onOpenChannel: ((OnlineVideo) -> Unit)? = null,
-    /** true mientras el video se ve a pantalla completa, encima de esta pantalla. */
-    isVideoElsewhere: Boolean = false,
-) {
-    val colors = MaterialTheme.colorScheme
-
-    // Esta pantalla se dibuja ENCIMA del Scaffold, fuera de cualquier Surface: sin este Surface,
-    // Compose usaría el color de contenido por defecto (negro) y los textos serían invisibles.
-    Surface(color = colors.background, modifier = modifier.fillMaxSize()) {
-        NowPlayingContent(
-            player = player,
-            repeatPlan = repeatPlan,
-            onCycleRepeat = onCycleRepeat,
-            onOpenEqualizer = onOpenEqualizer,
-            onEnterFullscreen = onEnterFullscreen,
-            onEnterPictureInPicture = onEnterPictureInPicture,
-            onCollapse = onCollapse,
-            online = online,
-            onChangeQuality = onChangeQuality,
-            onOpenChannel = onOpenChannel,
-            isVideoElsewhere = isVideoElsewhere,
-        )
-    }
+internal fun LikeIcon(isLiked: Boolean, modifier: Modifier = Modifier) {
+    val scale by animateFloatAsState(
+        targetValue = if (isLiked) 1f else 0.88f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "corazón",
+    )
+    Icon(
+        painter = painterResource(if (isLiked) R.drawable.ic_favorite else R.drawable.ic_favorite_border),
+        contentDescription = stringResource(if (isLiked) R.string.liked_remove else R.string.liked_add),
+        tint = if (isLiked) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
+    )
 }
 
 /**
@@ -204,206 +185,12 @@ fun FloatingVideo(player: Player, modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-private fun NowPlayingContent(
-    player: Player,
-    repeatPlan: RepeatPlan,
-    onCycleRepeat: () -> Unit,
-    onOpenEqualizer: () -> Unit,
-    onEnterFullscreen: () -> Unit,
-    onEnterPictureInPicture: (() -> Unit)?,
-    onCollapse: () -> Unit,
-    online: OnlinePlayback?,
-    onChangeQuality: (VideoQuality) -> Unit,
-    onOpenChannel: ((OnlineVideo) -> Unit)?,
-    isVideoElsewhere: Boolean,
-) {
-    val colors = MaterialTheme.colorScheme
-    val current = rememberCurrentMediaItemState(player)
-    val metadata = current.mediaMetadata
-    val playPause = rememberPlayPauseButtonState(player)
-    // showPlay es "toca mostrar el botón de reproducir", o sea: ahora mismo NO está sonando.
-    val isPlaying = !playPause.showPlay
-    val isVideo = metadata.toMediaType() == MediaType.VIDEO
-    // Solo se elige calidad con un video en línea que traiga imagen: un archivo del teléfono
-    // tiene la que tiene, y en modo ahorro de datos no hay imagen que elegir.
-    val onlineNow = online?.takeIf { it.video.url == current.mediaItem?.mediaId }
-    val canChooseQuality = isVideo && onlineNow != null && !onlineNow.audioOnly
-    var showQuality by rememberSaveable { mutableStateOf(false) }
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .fillMaxSize()
-            // Degradado verde muy sutil que se funde con el negro.
-            .background(Brush.verticalGradient(0f to colors.primaryContainer, 0.55f to colors.background))
-            .systemBarsPadding()
-            .padding(horizontal = 24.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            IconButton(onClick = onCollapse, modifier = Modifier.tourSpot(TourSpot.PLAYER_COLLAPSE)) {
-                Icon(painterResource(R.drawable.ic_expand_more), stringResource(R.string.player_collapse))
-            }
-            Text(
-                text = stringResource(R.string.player_now_playing),
-                style = MaterialTheme.typography.labelLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f),
-            )
-            // La ventana flotante solo tiene sentido con imagen; para una canción basta con que
-            // el sonido siga, que ya ocurre al salir de la app.
-            if (canChooseQuality) {
-                IconButton(onClick = { showQuality = true }, modifier = Modifier.tourSpot(TourSpot.VIDEO_QUALITY)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_hd),
-                        contentDescription = stringResource(R.string.quality_open),
-                    )
-                }
-            }
-            if (isVideo && onEnterPictureInPicture != null) {
-                IconButton(onClick = onEnterPictureInPicture, modifier = Modifier.tourSpot(TourSpot.VIDEO_FLOATING)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_picture_in_picture),
-                        contentDescription = stringResource(R.string.player_picture_in_picture),
-                    )
-                }
-            }
-            IconButton(onClick = onOpenEqualizer, modifier = Modifier.tourSpot(TourSpot.PLAYER_EQUALIZER)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_tune),
-                    contentDescription = stringResource(R.string.equalizer_open),
-                )
-            }
-        }
-
-        Spacer(Modifier.weight(1f))
-        if (isVideo) {
-            VideoFrame(
-                player = player,
-                isLoadingStream = onlineNow?.isLoadingStream == true,
-                onEnterFullscreen = onEnterFullscreen,
-                showPicture = !isVideoElsewhere,
-            )
-        } else {
-            BreathingArtwork(
-                uri = metadata.artworkUri?.toString(),
-                isPlaying = isPlaying,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f),
-            )
-        }
-        Spacer(Modifier.weight(1f))
-
-        Text(
-            text = metadata.title?.toString().orEmpty(),
-            style = MaterialTheme.typography.headlineSmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        metadata.artist?.let {
-            // Con un video en línea, el canal se puede tocar: lleva a su página, con sus videos.
-            val openChannel = onlineNow?.let { playing -> onOpenChannel?.let { { it(playing.video) } } }
-            Text(
-                text = it.toString(),
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (openChannel != null) colors.primary else colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (openChannel != null) {
-                            Modifier
-                                .tourSpot(TourSpot.VIDEO_CHANNEL)
-                                .clickable(onClickLabel = stringResource(R.string.channel_open), onClick = openChannel)
-                        } else {
-                            Modifier
-                        },
-                    ),
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        // La onda solo tiene sentido con la musica: en un video lo que importa es la imagen, y
-        // ademas de un video en linea no hay archivo que leer.
-        Box(Modifier.tourSpot(TourSpot.PLAYER_SEEK)) {
-            if (isVideo) {
-                SeekBar(player)
-            } else {
-                WaveformSeekBar(player, current.mediaItem?.mediaId)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        PlaybackControls(player, playPause, repeatPlan, onCycleRepeat)
-        Spacer(Modifier.height(32.dp))
-    }
-
-    if (showQuality && canChooseQuality && onlineNow != null) {
-        QualitySheet(
-            player = player,
-            selected = onlineNow.quality,
-            onSelect = onChangeQuality,
-            onDismiss = { showQuality = false },
-        )
-    }
-}
-
-/**
- * El video dentro del reproductor, con el botón de pantalla completa en una esquina.
- *
- * ContentFrame dibuja la imagen y respeta su relación de aspecto; el botón va encima, donde lo
- * espera cualquiera que haya visto un video en un teléfono.
- *
- * Con [isLoadingStream] se está pidiendo a YouTube otra dirección (otra calidad, o recuperar un
- * fallo): una rueda en el centro dice que algo está pasando y que no hace falta tocar nada.
- */
-@Composable
-private fun VideoFrame(
-    player: Player,
-    isLoadingStream: Boolean,
-    onEnterFullscreen: () -> Unit,
-    /**
-     * false mientras el video se ve en otro sitio (a pantalla completa). Un reproductor solo
-     * dibuja en una superficie a la vez: si este recuadro siguiera aquí, al volver de la
-     * pantalla completa se quedaría con la última imagen congelada y el sonido seguiría. Al
-     * quitarlo y ponerlo de nuevo, el recuadro se vuelve a conectar al video.
-     */
-    showPicture: Boolean = true,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.Black),
-    ) {
-        if (showPicture) ContentFrame(player = player, modifier = Modifier.fillMaxSize())
-        if (isLoadingStream) {
-            CircularProgressIndicator(
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.align(Alignment.Center),
-            )
-        }
-        IconButton(
-            onClick = onEnterFullscreen,
-            modifier = Modifier.align(Alignment.BottomEnd).tourSpot(TourSpot.VIDEO_FULLSCREEN),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_fullscreen),
-                contentDescription = stringResource(R.string.player_fullscreen),
-                tint = Color.White,
-            )
-        }
-    }
-}
-
 /**
  * La carátula "respira" mientras suena la música y se encoge al pausar, con un ecualizador
  * en la esquina. Es la señal de que algo está sonando sin tener que mirar los botones.
  */
 @Composable
-private fun BreathingArtwork(uri: String?, isPlaying: Boolean, modifier: Modifier = Modifier) {
+internal fun BreathingArtwork(uri: String?, type: MediaType, isPlaying: Boolean, modifier: Modifier = Modifier) {
     val scale = remember { Animatable(PAUSED_SCALE) }
     // LaunchedEffect se cancela y se relanza cada vez que cambia isPlaying: al pausar, el latido
     // infinito se corta solo. No hay ningún temporizador que parar a mano.
@@ -425,7 +212,7 @@ private fun BreathingArtwork(uri: String?, isPlaying: Boolean, modifier: Modifie
     Box(contentAlignment = Alignment.Center, modifier = modifier) {
         MediaArtwork(
             uri = uri,
-            type = MediaType.AUDIO,
+            type = type,
             cornerRadius = 24.dp,
             iconSize = 96.dp,
             // graphicsLayer solo reescala al dibujar: no vuelve a medir ni a colocar nada.
@@ -489,7 +276,7 @@ internal fun TimeLabel(millis: Long) {
 }
 
 @Composable
-private fun PlaybackControls(
+internal fun PlaybackControls(
     player: Player,
     playPause: PlayPauseButtonState,
     repeatPlan: RepeatPlan,
@@ -604,7 +391,7 @@ private val RepeatPlan.badge: String?
         RepeatPlan.FOREVER -> "∞" // símbolo de infinito
     }
 
-private fun MediaMetadata.toMediaType(): MediaType =
+internal fun MediaMetadata.toMediaType(): MediaType =
     if (mediaType == MediaMetadata.MEDIA_TYPE_VIDEO) MediaType.VIDEO else MediaType.AUDIO
 
 private fun fractionOf(positionMs: Long, durationMs: Long): Float =

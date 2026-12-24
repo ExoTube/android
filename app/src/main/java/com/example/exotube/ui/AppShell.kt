@@ -16,6 +16,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -37,15 +40,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import com.example.exotube.ui.theme.LocalWallpaper
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.ui.compose.state.rememberCurrentMediaItemState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
@@ -57,6 +62,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.example.exotube.ui.theme.LocalWallpaper
+import com.example.exotube.ui.theme.SongBackdrop
+import com.example.exotube.ui.theme.glassOr
 import com.example.exotube.ui.tour.Tour
 import com.example.exotube.ui.tour.TourOverlay
 import com.example.exotube.ui.tour.TourSpot
@@ -68,14 +76,19 @@ import com.example.exotube.album.AlbumDetailScreen
 import com.example.exotube.album.AlbumsScreen
 import com.example.exotube.album.AlbumsViewModel
 import com.example.exotube.domain.model.LibraryItem
+import com.example.exotube.domain.model.LikeTarget
 import com.example.exotube.explore.ExploreRoute
 import com.example.exotube.library.LibraryRoute
+import com.example.exotube.likes.LikedScreen
+import com.example.exotube.likes.LikesViewModel
 import com.example.exotube.player.EqualizerRoute
 import com.example.exotube.player.FloatingVideo
 import com.example.exotube.player.FullscreenVideoScreen
 import com.example.exotube.player.MiniPlayer
+import com.example.exotube.player.NowPlayingActions
 import com.example.exotube.player.NowPlayingScreen
 import com.example.exotube.player.PlayerViewModel
+import com.example.exotube.player.UpNextViewModel
 import com.example.exotube.playlist.AddToPlaylistSheet
 import com.example.exotube.playlist.CreatePlaylistDialog
 import com.example.exotube.playlist.PlaylistDetailRoute
@@ -92,6 +105,7 @@ import com.example.exotube.ui.navigation.AlbumDestination
 import com.example.exotube.ui.navigation.AlbumsDestination
 import com.example.exotube.ui.navigation.ExploreDestination
 import com.example.exotube.ui.navigation.LibraryDestination
+import com.example.exotube.ui.navigation.LikedDestination
 import com.example.exotube.ui.navigation.PlaylistDestination
 import com.example.exotube.ui.navigation.PlaylistsDestination
 import com.example.exotube.ui.navigation.ChannelDestination
@@ -104,6 +118,8 @@ import com.example.exotube.settings.LibraryFilterRoute
 import com.example.exotube.settings.SettingsRoute
 import com.example.exotube.settings.ThemeSettingsRoute
 import com.example.exotube.domain.model.OnlineVideo
+import com.example.exotube.ui.components.rememberDownloadPermissionGate
+import kotlinx.coroutines.flow.flowOf
 
 /** Pestañas de la barra inferior. */
 private enum class TopLevelTab(
@@ -146,7 +162,8 @@ fun AppShell(
     val currentDestination = navController.currentBackStackEntryAsState().value?.destination
     val playlistsState by playlistsViewModel.uiState.collectAsStateWithLifecycle()
     val albumsState by albumsViewModel.uiState.collectAsStateWithLifecycle()
-    val nowPlayingUri = player?.let { rememberCurrentMediaItemState(it).mediaItem?.mediaId }
+    val nowPlaying = player?.let { rememberCurrentMediaItemState(it) }
+    val nowPlayingUri = nowPlaying?.mediaItem?.mediaId
     val repeatPlan by playerViewModel.repeatPlan.collectAsStateWithLifecycle()
     // "Muestra el botón de reproducir" equivale a "no está sonando": lo usan el ecualizador de
     // cada fila y la carátula que late, para animarse solo cuando de verdad suena la música.
@@ -167,9 +184,11 @@ fun AppShell(
     // El tutorial: qué partes se han visto ya, y si lo que suena ahora es un video.
     val appSettings = (LocalContext.current.applicationContext as ExoTubeApp).container.settings
     val seenTours by appSettings.seenTours.collectAsStateWithLifecycle()
-    val isVideoPlaying = player?.let {
-        rememberCurrentMediaItemState(it).mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_VIDEO
-    } == true
+    val online by playerViewModel.online.collectAsStateWithLifecycle()
+    val hidePicture by playerViewModel.hidePicture.collectAsStateWithLifecycle()
+    val openingId by playerViewModel.openingId.collectAsStateWithLifecycle()
+    val isVideoPlaying = nowPlaying?.mediaMetadata?.mediaType == MediaMetadata.MEDIA_TYPE_VIDEO &&
+        !hidePicture && online?.audioOnly != true
 
     BackHandler(enabled = showNowPlaying) { showNowPlaying = false }
 
@@ -181,13 +200,36 @@ fun AppShell(
             Toast.makeText(context, messageRes, Toast.LENGTH_LONG).show()
         }
     }
-    val online by playerViewModel.online.collectAsStateWithLifecycle()
 
     // Abrir el canal de un video en línea, desde Explorar o desde "Reproduciendo". El
     // reproductor se baja para que se vea el canal; la música sigue sonando.
-    val openChannel: (OnlineVideo) -> Unit = { video ->
+    val openChannel: (String?, String?, String) -> Unit = { channelUrl, videoUrl, name ->
         showNowPlaying = false
-        navController.navigate(ChannelDestination(video.channelUrl, video.url, video.channel.orEmpty()))
+        navController.navigate(ChannelDestination(channelUrl, videoUrl, name))
+    }
+
+    // El corazón: en el reproductor, en su barra pequeña y en la lista "Me gusta".
+    val likesViewModel: LikesViewModel = viewModel(factory = LikesViewModel.Factory)
+    val likedState by likesViewModel.uiState.collectAsStateWithLifecycle()
+    val isLiked by remember(nowPlayingUri) { nowPlayingUri?.let(likesViewModel::isLiked) ?: flowOf(false) }
+        .collectAsStateWithLifecycle(initialValue = false)
+    LaunchedEffect(likesViewModel) {
+        likesViewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
+    // Lo que gusta se descarga solo, así que pide los mismos permisos que cualquier descarga.
+    val likeAndDownload = rememberDownloadPermissionGate<LikeTarget>(
+        onReady = { likesViewModel.like(it, audioOnly = online?.audioOnly ?: appSettings.audioOnly.value) },
+        onStorageDenied = { Toast.makeText(context, R.string.error_storage_permission, Toast.LENGTH_LONG).show() },
+    )
+    val onToggleLike: () -> Unit = {
+        val item = nowPlaying?.mediaItem
+        when {
+            item == null -> Unit
+            isLiked -> likesViewModel.unlike(item.mediaId)
+            // Un archivo del teléfono no hay que descargarlo: no hace falta ningún permiso.
+            online == null -> likesViewModel.like(item.toLikeTarget(video = null), audioOnly = true)
+            else -> likeAndDownload(item.toLikeTarget(online?.video))
+        }
     }
 
     // Cambiar la portada, el nombre y borrar comparten el permiso que pide Android.
@@ -199,9 +241,13 @@ fun AppShell(
     val workingMessage by songEditViewModel.workingMessage.collectAsStateWithLifecycle()
 
     val wallpaper = LocalWallpaper.current
+    val isGlass = wallpaper?.isSong == true
     Box(Modifier.fillMaxSize()) {
-        // El fondo propio va detrás de todo, oscurecido para que los textos se lean encima.
-        if (wallpaper != null) {
+        // El fondo propio va detrás de todo, oscurecido para que los textos se lean encima. El de
+        // la canción (su portada desenfocada) ya viene oscuro, y pasa de un color a otro fundiéndose.
+        if (isGlass) {
+            SongBackdrop(wallpaper.image)
+        } else if (wallpaper != null) {
             Image(
                 bitmap = wallpaper.image,
                 contentDescription = null,
@@ -222,7 +268,7 @@ fun AppShell(
             bottomBar = {
                 // Sin barra de pestañas (en el detalle), el mini reproductor respeta la barra del sistema.
                 Column(if (isTopLevel) Modifier else Modifier.navigationBarsPadding()) {
-                    player?.let { MiniPlayer(it, onOpen = { showNowPlaying = true }) }
+                    player?.let { MiniPlayer(it, isLiked, onToggleLike, onOpen = { showNowPlaying = true }) }
                     if (isTopLevel) {
                         BottomTabs(currentDestination) { tab ->
                             navController.navigate(tab.destination) {
@@ -235,8 +281,21 @@ fun AppShell(
                     }
                 }
             },
-        ) { padding ->
-            NavHost(navController = navController, startDestination = LibraryDestination) {
+        ) { scaffoldPadding ->
+            // Con el fondo de la canción, la barra de abajo es un cristal. Las listas no pueden
+            // pasar por detrás (sus textos se mezclarían con los de la barra): acaban donde empieza.
+            val padding = if (isGlass) scaffoldPadding.withoutBottom() else scaffoldPadding
+            NavHost(
+                navController = navController,
+                startDestination = LibraryDestination,
+                modifier = if (isGlass) {
+                    Modifier
+                        .padding(bottom = scaffoldPadding.calculateBottomPadding())
+                        .clipToBounds()
+                } else {
+                    Modifier
+                },
+            ) {
                 composable<LibraryDestination> {
                     LibraryRoute(
                         nowPlayingUri = nowPlayingUri,
@@ -275,7 +334,7 @@ fun AppShell(
                             playerViewModel.playOnline(video, stream, audioOnly)
                             showNowPlaying = true // lo que se toca se ve: abrimos el reproductor
                         },
-                        onOpenChannel = openChannel,
+                        onOpenChannel = { openChannel(it.channelUrl, it.url, it.channel.orEmpty()) },
                         onGoToLibrary = { navController.navigate(LibraryDestination) },
                         contentPadding = padding,
                     )
@@ -325,8 +384,25 @@ fun AppShell(
                 composable<PlaylistsDestination> {
                     PlaylistsScreen(
                         state = playlistsState,
+                        likedCount = likedState.songs.size,
+                        onOpenLiked = { navController.navigate(LikedDestination) },
                         onOpenPlaylist = { navController.navigate(PlaylistDestination(it)) },
                         onCreatePlaylist = { newPlaylistRequest = NewPlaylistRequest(addingMediaUri = null) },
+                        contentPadding = padding,
+                    )
+                }
+                composable<LikedDestination> {
+                    LikedScreen(
+                        state = likedState,
+                        nowPlayingUri = nowPlayingUri,
+                        isPlaying = isPlaying,
+                        openingId = openingId,
+                        onPlay = playerViewModel::playQueue,
+                        onPlayOnline = playerViewModel::openVideo,
+                        onUnlike = { likesViewModel.unlike(it.key) },
+                        onDownload = { likeAndDownload(LikeTarget(it.key, it.title, it.artist)) },
+                        onAddToPlaylist = { itemForPlaylist = it },
+                        onBack = { navController.popBackStack() },
                         contentPadding = padding,
                     )
                 }
@@ -349,17 +425,31 @@ fun AppShell(
             exit = slideOutVertically { it },
         ) {
             player?.let {
+                // El canal y los relacionados solo se buscan con el reproductor abierto.
+                val upNextViewModel: UpNextViewModel = viewModel(factory = UpNextViewModel.Factory)
+                val upNext by upNextViewModel.uiState.collectAsStateWithLifecycle()
+                LaunchedEffect(nowPlayingUri) { nowPlayingUri?.let(upNextViewModel::show) }
                 NowPlayingScreen(
                     player = it,
                     repeatPlan = repeatPlan,
-                    onCycleRepeat = playerViewModel::cycleRepeatPlan,
-                    onOpenEqualizer = { showEqualizer = true },
-                    onEnterFullscreen = { isFullscreen = true },
-                    onEnterPictureInPicture = onEnterPictureInPicture,
-                    onCollapse = { showNowPlaying = false },
                     online = online,
-                    onChangeQuality = playerViewModel::changeQuality,
-                    onOpenChannel = openChannel,
+                    hidePicture = hidePicture,
+                    isLiked = isLiked,
+                    upNext = upNext,
+                    openingId = openingId,
+                    actions = NowPlayingActions(
+                        onCollapse = { showNowPlaying = false },
+                        onOpenEqualizer = { showEqualizer = true },
+                        onCycleRepeat = playerViewModel::cycleRepeatPlan,
+                        onEnterFullscreen = { isFullscreen = true },
+                        onEnterPictureInPicture = onEnterPictureInPicture,
+                        onChangeQuality = playerViewModel::changeQuality,
+                        onAudioMode = playerViewModel::setAudioMode,
+                        onToggleLike = onToggleLike,
+                        onOpenVideo = playerViewModel::openVideo,
+                        onOpenChannel = openChannel,
+                        onRetryRelated = upNextViewModel::retry,
+                    ),
                     isVideoElsewhere = isFullscreen,
                 )
             }
@@ -458,6 +548,16 @@ fun AppShell(
     }
 }
 
+/** Lo que suena, con todo lo que "Me gusta" necesita recordar. [video]: si está en internet, cuál es. */
+private fun MediaItem.toLikeTarget(video: OnlineVideo?) = LikeTarget(
+    mediaId = mediaId,
+    title = mediaMetadata.title?.toString().orEmpty(),
+    artist = mediaMetadata.artist?.toString(),
+    thumbnailUrl = video?.thumbnailUrl,
+    durationSeconds = video?.durationSeconds,
+    channelUrl = video?.channelUrl,
+)
+
 private data class NewPlaylistRequest(val addingMediaUri: String?)
 
 /**
@@ -532,9 +632,15 @@ private fun WorkingOverlay(@StringRes messageRes: Int) {
 
 @Composable
 private fun BottomTabs(currentDestination: NavDestination?, onSelect: (TopLevelTab) -> Unit) {
-    // Con fondo propio, la barra deja ver un poco de la imagen.
+    // Con fondo propio, la barra deja ver un poco de la imagen; con el de la canción, casi todo.
     val barColor = MaterialTheme.colorScheme.surfaceContainerLow
-    NavigationBar(containerColor = if (LocalWallpaper.current != null) barColor.copy(alpha = 0.86f) else barColor) {
+    NavigationBar(
+        containerColor = glassOr(
+            solid = if (LocalWallpaper.current != null) barColor.copy(alpha = 0.86f) else barColor,
+            alpha = 0.06f,
+        ),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
         TopLevelTab.entries.forEach { tab ->
             NavigationBarItem(
                 selected = currentDestination?.isOn(tab) == true,
@@ -550,6 +656,16 @@ private fun BottomTabs(currentDestination: NavDestination?, onSelect: (TopLevelT
             )
         }
     }
+}
+
+@Composable
+private fun PaddingValues.withoutBottom(): PaddingValues {
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(
+        start = calculateStartPadding(direction),
+        top = calculateTopPadding(),
+        end = calculateEndPadding(direction),
+    )
 }
 
 private fun NavDestination.isOn(tab: TopLevelTab): Boolean = hasRoute(tab.destination::class)

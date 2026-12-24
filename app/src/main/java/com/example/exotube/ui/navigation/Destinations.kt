@@ -21,6 +21,10 @@ data class AlbumDestination(val albumId: String)
 @Serializable
 data object PlaylistsDestination
 
+/** "Me gusta": sale la primera entre las playlists, pero no es una de las que crea el usuario. */
+@Serializable
+data object LikedDestination
+
 @Serializable
 data class PlaylistDestination(val playlistId: Long)
 

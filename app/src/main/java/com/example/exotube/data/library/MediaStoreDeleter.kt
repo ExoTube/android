@@ -8,6 +8,7 @@ import android.provider.MediaStore
 import android.util.Log
 import androidx.core.net.toUri
 import com.example.exotube.data.history.ListeningDao
+import com.example.exotube.data.likes.LikedSongDao
 import com.example.exotube.data.playlist.PlaylistDao
 import com.example.exotube.domain.model.LibraryItem
 import com.example.exotube.domain.repository.MediaFileDeleter
@@ -34,6 +35,7 @@ class MediaStoreDeleter(
     context: Context,
     private val playlists: PlaylistDao,
     private val history: ListeningDao,
+    private val likes: LikedSongDao,
 ) : MediaFileDeleter {
 
     private val resolver = context.applicationContext.contentResolver
@@ -73,13 +75,15 @@ class MediaStoreDeleter(
     }
 
     /**
-     * Borrado el archivo, se olvida también en las playlists y en el historial. Las playlists ya
+     * Borrado el archivo, se olvida también en las playlists, en "Me gusta" y en el historial. Las playlists ya
      * esconden solas lo que no existe, pero así no se quedan filas huérfanas para siempre, y
      * "Para ti" deja de recomendar a partir de algo que el usuario acaba de tirar.
      */
     private suspend fun forget(uri: String) {
         playlists.removeEverywhere(uri)
         history.forget(uri)
+        likes.deleteLocal(uri)
+        likes.forgetFile(uri)
     }
 
     /**

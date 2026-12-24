@@ -96,6 +96,11 @@ class SettingsViewModel(
     /** Avisos de una sola vez (un Toast): el id del texto. */
     val messages: Flow<Int> = _messages.receiveAsFlow()
 
+    /** Si la app se pinta con los colores de la portada de lo que suena. */
+    val songColors: StateFlow<Boolean> = settings.songColors
+
+    fun onSongColorsChange(enabled: Boolean) = settings.setSongColors(enabled)
+
     fun onThemeSelected(theme: AppTheme) = settings.setTheme(theme.id)
 
     fun onUseBackground() = settings.setTheme(AppSettings.CUSTOM_THEME_ID)

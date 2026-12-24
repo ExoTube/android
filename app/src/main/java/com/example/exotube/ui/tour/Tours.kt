@@ -73,6 +73,8 @@ enum class Tour(val id: String, val steps: List<TourStep>, val waitFor: TourSpot
         listOf(
             TourStep(TourSpot.PLAYER_COLLAPSE, R.string.tour_player_collapse_title, R.string.tour_player_collapse_body),
             TourStep(TourSpot.PLAYER_EQUALIZER, R.string.tour_player_equalizer_title, R.string.tour_player_equalizer_body),
+            TourStep(TourSpot.PLAYER_MODE, R.string.tour_player_mode_title, R.string.tour_player_mode_body),
+            TourStep(TourSpot.PLAYER_LIKE, R.string.tour_player_like_title, R.string.tour_player_like_body),
             TourStep(TourSpot.PLAYER_SEEK, R.string.tour_player_seek_title, R.string.tour_player_seek_body),
             TourStep(TourSpot.PLAYER_SHUFFLE, R.string.tour_player_shuffle_title, R.string.tour_player_shuffle_body),
             TourStep(TourSpot.PLAYER_CONTROLS, R.string.tour_player_controls_title, R.string.tour_player_controls_body),

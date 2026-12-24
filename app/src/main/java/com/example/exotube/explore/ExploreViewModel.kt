@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -102,6 +103,9 @@ class ExploreViewModel(
     private val isMeteredConnection: () -> Boolean,
     private val suggestions: SearchSuggestionRepository = NoSuggestions,
     private val history: SearchHistoryRepository = InMemorySearchHistory(),
+    /** Audio o video, lo que se eligió la última vez (también desde el reproductor). */
+    private val savedAudioOnly: Flow<Boolean> = emptyFlow(),
+    private val saveAudioOnly: (Boolean) -> Unit = {},
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ExploreUiState())
@@ -143,6 +147,9 @@ class ExploreViewModel(
 
     init {
         watchSuggestions()
+        viewModelScope.launch {
+            savedAudioOnly.collect { _uiState.value = _uiState.value.copy(audioOnly = it) }
+        }
         // Se abre en "Para ti" si hay historial; si no, en Música, que es lo útil el primer día.
         viewModelScope.launch {
             val topic = if (recommendations.hasEnoughHistory()) ExploreTopic.FOR_YOU else ExploreTopic.MUSIC
@@ -217,6 +224,7 @@ class ExploreViewModel(
 
     fun onAudioOnlyChange(audioOnly: Boolean) {
         _uiState.value = _uiState.value.copy(audioOnly = audioOnly)
+        saveAudioOnly(audioOnly)
     }
 
     fun onRetry() {
@@ -431,6 +439,8 @@ class ExploreViewModel(
                     isMeteredConnection = app.container.connection::isMetered,
                     suggestions = app.container.searchSuggestions,
                     history = app.container.searchHistory,
+                    savedAudioOnly = app.container.settings.audioOnly,
+                    saveAudioOnly = app.container.settings::setAudioOnly,
                 )
             }
         }

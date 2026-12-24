@@ -19,6 +19,7 @@ class DownloadWorkDataTest {
             platform = Platform.INSTAGRAM,
             format = MediaFormat("1+ba[ext=m4a]/1+ba/1", MediaType.VIDEO, "720p", "mp4", sizeBytes = null),
             playlistIndex = 3,
+            likedKey = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
         )
 
         assertEquals(request, request.toWorkData().toDownloadRequest())

@@ -22,12 +22,15 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.example.exotube.ExoTubeApp
 import com.example.exotube.R
+import com.example.exotube.data.history.youtubeIdOrNull
 import com.example.exotube.data.ytdlp.EngineUpdateWorker
 import com.example.exotube.domain.model.LibraryItem
+import com.example.exotube.domain.model.MediaError
 import com.example.exotube.domain.model.MediaType
 import com.example.exotube.domain.model.OnlineVideo
 import com.example.exotube.domain.model.StreamSource
 import com.example.exotube.domain.model.VideoQuality
+import com.example.exotube.ui.messageRes
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -76,6 +79,19 @@ class PlayerViewModel(private val application: Application) : ViewModel() {
     private val _online = MutableStateFlow<OnlinePlayback?>(null)
     val online: StateFlow<OnlinePlayback?> = _online.asStateFlow()
 
+    /**
+     * Con un video del teléfono en modo "Audio": se ve su carátula en vez de la imagen. No se
+     * guarda, porque aquí no se ahorran datos: quien vuelve a tocar un video quiere verlo.
+     */
+    private val _hidePicture = MutableStateFlow(false)
+    val hidePicture: StateFlow<Boolean> = _hidePicture.asStateFlow()
+
+    /** El video en línea que se acaba de tocar y cuya dirección se está pidiendo. */
+    private val _openingId = MutableStateFlow<String?>(null)
+    val openingId: StateFlow<String?> = _openingId.asStateFlow()
+
+    private var openJob: Job? = null
+
     /** Pedir una dirección nueva a YouTube: solo una a la vez, la última que se pidió. */
     private var streamJob: Job? = null
 
@@ -115,6 +131,8 @@ class PlayerViewModel(private val application: Application) : ViewModel() {
                 controller?.addListener(playerListener)
                 // El estado que ya tuviera el servicio (la música puede llevar rato sonando).
                 controller?.sessionExtras?.let { _repeatPlan.value = RepeatSession.planOf(it) }
+                // Si la app se cerró con un video en línea sonando, se vuelve a saber cuál era.
+                _online.value = controller?.currentMediaItem?.toOnlinePlayback(controller.isPictureOff)
             },
             ContextCompat.getMainExecutor(application),
         )
@@ -127,7 +145,10 @@ class PlayerViewModel(private val application: Application) : ViewModel() {
     fun playQueue(items: List<LibraryItem>, startIndex: Int = 0, shuffle: Boolean = false) {
         val player = _player.value ?: return
         if (items.isEmpty()) return
+        openJob?.cancel()
         forgetOnline()
+        _hidePicture.value = false
+        player.isPictureOff = false
         player.shuffleModeEnabled = shuffle
         val first = if (shuffle) items.indices.random() else startIndex
         player.setMediaItems(items.map { it.toMediaItem() }, first, C.TIME_UNSET)
@@ -141,9 +162,85 @@ class PlayerViewModel(private val application: Application) : ViewModel() {
      * sentido preparar una lista entera por adelantado.
      */
     fun playOnline(video: OnlineVideo, stream: StreamSource, audioOnly: Boolean) {
+        openJob?.cancel() // lo último que se tocó es esto
+        startOnline(video, stream, audioOnly)
+    }
+
+    /**
+     * Pide la dirección de [video] y lo pone a sonar, en el modo (audio o video) que se esté
+     * usando. Mientras llega, lo que suena sigue sonando y [openingId] dice cuál se espera.
+     */
+    fun openVideo(video: OnlineVideo) {
+        openJob?.cancel()
+        _openingId.value = video.id
+        openJob = viewModelScope.launch {
+            val audioOnly = container.settings.audioOnly.value
+            val result = container.onlineCatalog.resolveStream(
+                video = video,
+                audioOnly = audioOnly,
+                maxHeight = VideoQuality.AUTO.heightFor(container.connection.isMetered()),
+            )
+            _openingId.value = null
+            result
+                .onSuccess { startOnline(video, it, audioOnly) }
+                .onFailure { _errors.trySend((it as? MediaError ?: MediaError.Unknown(it)).messageRes()) }
+        }
+    }
+
+    /**
+     * Audio o video, como en Spotify. Lo elegido vale también para lo siguiente que se ponga en
+     * línea.
+     *
+     * Si lo que suena trae la imagen aparte, basta con apagarla o encenderla: el sonido no se
+     * corta ni un instante, y apagada no se descarga. Si se empezó solo con el sonido, hay que
+     * poner la otra dirección, en el mismo segundo en que iba.
+     */
+    fun setAudioMode(audioOnly: Boolean) {
+        val online = _online.value
+        if (online == null) {
+            _hidePicture.value = audioOnly
+            return
+        }
+        if (online.audioOnly == audioOnly) return
+        container.settings.setAudioOnly(audioOnly)
+        val player = _player.value
+        // Con otra dirección de camino (otra calidad) no: hay que seguir esperándola, o se
+        // quedaría puesta la calidad vieja con el nombre de la nueva.
+        if (player != null && !online.isLoadingStream && player.currentMediaItem?.hasSeparatePicture() == true) {
+            player.isPictureOff = audioOnly
+            _online.value = online.copy(audioOnly = audioOnly)
+            return
+        }
+        if (audioOnly == isAudioStream()) {
+            // Se arrepintió antes de que llegara la otra dirección: lo que suena ya es lo que quiere.
+            streamJob?.cancel()
+            _online.value = online.copy(audioOnly = audioOnly, isLoadingStream = false)
+            return
+        }
+        _online.value = online.copy(audioOnly = audioOnly, isLoadingStream = true)
+        loadStream(online.video, audioOnly, online.quality) {
+            // Se queda como estaba, y el botón tiene que decir la verdad.
+            val real = isAudioStream()
+            container.settings.setAudioOnly(real)
+            _online.update { it?.copy(audioOnly = real) }
+            _errors.trySend(R.string.mode_change_failed)
+        }
+    }
+
+    /** true si lo que suena ahora mismo no trae imagen. */
+    private fun isAudioStream(): Boolean {
+        val player = _player.value ?: return true
+        return player.isPictureOff || player.currentMediaItem?.mediaMetadata?.mediaType != MediaMetadata.MEDIA_TYPE_VIDEO
+    }
+
+    /** true si hay una imagen en movimiento que ver: es un video y no se eligió "Audio". */
+    fun showsPicture(): Boolean = !isAudioStream() && !_hidePicture.value && _online.value?.audioOnly != true
+
+    private fun startOnline(video: OnlineVideo, stream: StreamSource, audioOnly: Boolean) {
         val player = _player.value ?: return
         forgetOnline()
         _online.value = OnlinePlayback(video, audioOnly)
+        player.isPictureOff = false
         player.shuffleModeEnabled = false
         player.setMediaItem(video.toMediaItem(stream))
         player.prepare()
@@ -228,6 +325,7 @@ class PlayerViewModel(private val application: Application) : ViewModel() {
         if (player.currentMediaItem?.mediaId != video.url) return
         val position = player.currentPosition
         val keepPlaying = player.playWhenReady
+        player.isPictureOff = false
         player.setMediaItem(video.toMediaItem(stream), position)
         player.prepare()
         player.playWhenReady = keepPlaying
@@ -235,6 +333,7 @@ class PlayerViewModel(private val application: Application) : ViewModel() {
 
     private fun forgetOnline() {
         streamJob?.cancel()
+        _openingId.value = null
         _online.value = null
         lastRecoveryAtMs = null
     }
@@ -279,6 +378,46 @@ class PlayerViewModel(private val application: Application) : ViewModel() {
         }
     }
 }
+
+/**
+ * El video en línea que ya sonaba cuando se abrió la app, a partir de lo que el servicio recuerda
+ * de él. null si es un archivo del teléfono o no se reconoce el enlace.
+ */
+private fun MediaItem.toOnlinePlayback(isPictureOff: Boolean): OnlinePlayback? {
+    val id = youtubeIdOrNull(mediaId) ?: return null
+    return OnlinePlayback(
+        video = OnlineVideo(
+            id = id,
+            url = mediaId,
+            title = mediaMetadata.title?.toString().orEmpty(),
+            channel = mediaMetadata.artist?.toString(),
+            durationSeconds = null,
+            thumbnailUrl = mediaMetadata.artworkUri?.toString(),
+            viewCount = null,
+        ),
+        audioOnly = isPictureOff || mediaMetadata.mediaType != MediaMetadata.MEDIA_TYPE_VIDEO,
+    )
+}
+
+/**
+ * La imagen apagada: solo se reproduce, y solo se descarga, el sonido. Lo recuerda el reproductor
+ * y vale para lo que venga después, así que hay que encenderla al poner otra cosa.
+ */
+private var Player.isPictureOff: Boolean
+    get() = C.TRACK_TYPE_VIDEO in trackSelectionParameters.disabledTrackTypes
+    set(off) {
+        if (off == isPictureOff) return
+        trackSelectionParameters = trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, off)
+            .build()
+    }
+
+/**
+ * true si la imagen y el sonido vienen en direcciones distintas. Con todo en un solo archivo,
+ * apagar la imagen no ahorraría datos: se descargaría igual.
+ */
+private fun MediaItem.hasSeparatePicture(): Boolean =
+    requestMetadata.mediaUri?.let { MergedStreamUri.decode(it.toString()) } != null
 
 /**
  * La dirección que se le pide reproducir al servicio. Cuando YouTube sirve la imagen y el sonido

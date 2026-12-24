@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.exotube.R
+import com.example.exotube.ui.theme.glassOr
 
 /**
  * Buscador redondeado, compartido por la Biblioteca y Explorar.
@@ -75,8 +76,8 @@ fun SearchField(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { search() }),
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedContainerColor = glassOr(MaterialTheme.colorScheme.surfaceContainerHigh),
+            unfocusedContainerColor = glassOr(MaterialTheme.colorScheme.surfaceContainerHigh),
             // Sin la raya de debajo: con el fondo redondeado queda más limpio.
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,

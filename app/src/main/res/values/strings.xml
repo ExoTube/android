@@ -263,6 +263,26 @@
     <string name="channel_videos">Videos</string>
     <string name="channel_empty">Este canal todavía no tiene videos.</string>
 
+    <!-- Reproductor: audio o video, me gusta y relacionados -->
+    <string name="mode_audio">Audio</string>
+    <string name="mode_video">Video</string>
+    <string name="mode_change_failed">No se pudo cambiar entre audio y video. Revisa tu conexión.</string>
+    <string name="player_download">Descargar</string>
+    <string name="player_share">Compartir</string>
+    <string name="player_related">Relacionados</string>
+    <string name="player_related_failed">No se pudieron cargar los videos relacionados.</string>
+    <string name="liked_title">Me gusta</string>
+    <string name="liked_add">Añadir a Me gusta</string>
+    <string name="liked_remove">Quitar de Me gusta</string>
+    <string name="liked_added">Añadida a Me gusta</string>
+    <string name="liked_added_downloading">Añadida a Me gusta. Se está descargando…</string>
+    <string name="liked_removed">Quitada de Me gusta</string>
+    <string name="liked_empty">Toca el corazón de lo que esté sonando y aparecerá aquí, ya descargado para escucharlo sin internet.</string>
+    <string name="liked_status_downloading">Descargando…</string>
+    <string name="liked_status_waiting">En cola: se descarga en cuanto haya internet</string>
+    <string name="liked_status_missing">Sin descargar · se escucha con internet</string>
+    <string name="liked_download_again">Descargar</string>
+
     <!-- Hoja de descarga: vista previa rápida -->
     <string name="sheet_refining">Ya puedes elegir. Buscando todas las calidades…</string>
 
@@ -297,6 +317,8 @@
     <!-- Ajustes: temas de colores -->
     <string name="theme_title">Tema</string>
     <string name="theme_intro">Cambia los colores de toda la app. Se aplica al momento.</string>
+    <string name="theme_song_colors">Colores de la canción</string>
+    <string name="theme_song_colors_body">Mientras suena algo, la app toma los colores de su portada. Sin música vuelve al tema, o al fondo, que elijas aquí.</string>
     <string name="theme_selected">Tema elegido</string>
     <string name="theme_custom_title">Tu fondo</string>
     <string name="theme_custom_intro">Pon de fondo cualquier imagen de tu galería. ExoTube toma sus colores para toda la app.</string>
@@ -408,6 +430,10 @@
     <string name="tour_player_collapse_body">Baja el reproductor y sigue usando la app. La música no se para.</string>
     <string name="tour_player_equalizer_title">Ecualizador</string>
     <string name="tour_player_equalizer_body">Ajusta los graves y los agudos a tu gusto, usa los estilos de tu teléfono o sube el volumen extra.</string>
+    <string name="tour_player_mode_title">Audio o video</string>
+    <string name="tour_player_mode_body">Cambia cuando quieras entre ver el video o quedarte solo con el sonido, que gasta menos datos. Lo siguiente que pongas en línea sonará igual.</string>
+    <string name="tour_player_like_title">Me gusta</string>
+    <string name="tour_player_like_body">Guarda la canción en tu playlist Me gusta y, si está en internet, la descarga sola.</string>
     <string name="tour_player_seek_title">Barra de la canción</string>
     <string name="tour_player_seek_body">Toca o arrastra para ir a cualquier parte. En las canciones dibuja la onda del sonido.</string>
     <string name="tour_player_shuffle_title">Aleatorio</string>

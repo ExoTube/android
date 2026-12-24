@@ -1,5 +1,6 @@
 package com.example.exotube.download
 
+import android.content.ContentUris
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -8,6 +9,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.example.exotube.ExoTubeApp
+import com.example.exotube.data.library.libraryUri
 import com.example.exotube.domain.model.DownloadProgress
 import com.example.exotube.domain.model.DownloadRequest
 import com.example.exotube.domain.model.MediaError
@@ -49,6 +51,9 @@ class DownloadWorker(
         return try {
             val file = downloadWithProgress(request, workDir)
             val saved = container.mediaSaver.save(file, request.format.type)
+            request.likedKey?.let { key ->
+                container.likesRepository.onDownloaded(key, libraryUri(ContentUris.parseId(saved.uri), request.format.type))
+            }
             notifier.showCompleted(resultNotificationId, request.title, saved)
 
             // Historial anónimo en Supabase. Si falla (sin red, sin configurar…) la descarga

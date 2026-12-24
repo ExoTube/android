@@ -264,6 +264,7 @@ fun ThemeSettingsRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val preview by viewModel.backgroundPreview.collectAsStateWithLifecycle()
     val saving by viewModel.savingBackground.collectAsStateWithLifecycle()
+    val songColors by viewModel.songColors.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
@@ -288,6 +289,8 @@ fun ThemeSettingsRoute(
         state = state,
         preview = preview,
         saving = saving,
+        songColors = songColors,
+        onSongColorsChange = viewModel::onSongColorsChange,
         onThemeSelected = viewModel::onThemeSelected,
         onShare = {
             viewModel.onShareStarted()
@@ -306,6 +309,8 @@ private fun ThemeSettingsScreen(
     state: SettingsUiState,
     preview: ImageBitmap?,
     saving: Boolean,
+    songColors: Boolean,
+    onSongColorsChange: (Boolean) -> Unit,
     onThemeSelected: (AppTheme) -> Unit,
     onShare: () -> Unit,
     onPickImage: () -> Unit,
@@ -339,6 +344,7 @@ private fun ThemeSettingsScreen(
                 )
             }
         }
+        item(span = { GridItemSpan(maxLineSpan) }) { SongColorsRow(songColors, onSongColorsChange) }
         item(span = { GridItemSpan(maxLineSpan) }) {
             CustomBackgroundCard(state, preview, saving, onShare, onPickImage, onUseBackground, onDimChange)
         }
@@ -355,6 +361,32 @@ private fun ThemeSettingsScreen(
                 ThemeCard(theme, isSelected = !state.usingBackground && theme == state.theme, onClick = { onThemeSelected(theme) })
             }
         }
+    }
+}
+
+/** El interruptor "Colores de la canción": la app entera sigue a la portada de lo que suena. */
+@Composable
+private fun SongColorsRow(isOn: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = isOn, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 4.dp, vertical = 12.dp),
+    ) {
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(end = 16.dp),
+        ) {
+            Text(stringResource(R.string.theme_song_colors), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(R.string.theme_song_colors_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = isOn, onCheckedChange = null)
     }
 }
 
@@ -789,7 +821,7 @@ private fun SettingsScreenPreview() {
 @Composable
 private fun ThemeSettingsPreview() {
     ExoTubeTheme {
-        ThemeSettingsScreen(SettingsUiState(shares = 1), null, false, {}, {}, {}, {}, {}, {}, PaddingValues())
+        ThemeSettingsScreen(SettingsUiState(shares = 1), null, false, true, {}, {}, {}, {}, {}, {}, {}, PaddingValues())
     }
 }
 

@@ -18,6 +18,7 @@ private const val KEY_FORMAT_TYPE = "format_type"
 private const val KEY_FORMAT_LABEL = "format_label"
 private const val KEY_FORMAT_EXTENSION = "format_extension"
 private const val KEY_PLAYLIST_INDEX = "playlist_index"
+private const val KEY_LIKED = "liked_key"
 
 internal fun DownloadRequest.toWorkData(): Data = workDataOf(
     KEY_URL to url,
@@ -28,6 +29,7 @@ internal fun DownloadRequest.toWorkData(): Data = workDataOf(
     KEY_FORMAT_LABEL to format.label,
     KEY_FORMAT_EXTENSION to format.extension,
     KEY_PLAYLIST_INDEX to (playlistIndex ?: 0),
+    KEY_LIKED to likedKey,
 )
 
 /** null si faltan datos (no debería pasar, pero nunca confíes en datos persistidos). */
@@ -49,5 +51,6 @@ internal fun Data.toDownloadRequest(): DownloadRequest? {
             sizeBytes = null,
         ),
         playlistIndex = getInt(KEY_PLAYLIST_INDEX, 0).takeIf { it > 0 },
+        likedKey = getString(KEY_LIKED),
     )
 }

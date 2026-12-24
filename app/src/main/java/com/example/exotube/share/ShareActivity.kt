@@ -1,33 +1,23 @@
 package com.example.exotube.share
 
-import android.Manifest
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.exotube.ExoTubeApp
 import com.example.exotube.R
-import com.example.exotube.domain.model.MediaFormat
 import com.example.exotube.ui.components.BottomSheetDownload
+import com.example.exotube.ui.components.rememberDownloadPermissionGate
 import com.example.exotube.ui.theme.resolveLook
 import com.example.exotube.ui.theme.ExoTubeTheme
 
@@ -99,44 +89,3 @@ private fun ShareRoute(viewModel: ShareViewModel, onClose: () -> Unit) {
         sheetState = sheetState,
     )
 }
-
-/**
- * Devuelve una función que, antes de llamar a [onReady], pide los permisos que falten:
- *  - Android 13+: notificaciones (opcional: sin él la descarga funciona, pero sin progreso visible).
- *  - Android 8-9: almacenamiento (obligatorio para guardar en Movies/Music).
- */
-@Composable
-private fun rememberDownloadPermissionGate(
-    onReady: (MediaFormat) -> Unit,
-    onStorageDenied: () -> Unit,
-): (MediaFormat) -> Unit {
-    val context = LocalContext.current
-    // Formato elegido mientras se muestra el diálogo del sistema.
-    var pendingFormat by remember { mutableStateOf<MediaFormat?>(null) }
-
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) { results ->
-        val format = pendingFormat ?: return@rememberLauncherForActivityResult
-        pendingFormat = null
-        if (results[Manifest.permission.WRITE_EXTERNAL_STORAGE] == false) onStorageDenied() else onReady(format)
-    }
-
-    return { format ->
-        val missing = requiredDownloadPermissions().filterNot { context.hasPermission(it) }
-        if (missing.isEmpty()) {
-            onReady(format)
-        } else {
-            pendingFormat = format
-            launcher.launch(missing.toTypedArray())
-        }
-    }
-}
-
-private fun requiredDownloadPermissions(): List<String> = buildList {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
-    if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-}
-
-private fun Context.hasPermission(permission: String): Boolean =
-    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED

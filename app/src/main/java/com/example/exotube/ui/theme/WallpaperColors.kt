@@ -1,6 +1,7 @@
 package com.example.exotube.ui.theme
 
 import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -156,8 +157,17 @@ private const val MIN_SHARE = 0.04f
 // Qué se ve: un tema de la lista o el fondo propio
 // ---------------------------------------------------------------------------------------------
 
-/** El fondo ya cargado para dibujarlo detrás de las pantallas. [dim]: cuánto se oscurece (0–1). */
-class Wallpaper(val image: ImageBitmap, val dim: Float)
+/**
+ * El fondo ya cargado para dibujarlo detrás de las pantallas. [dim]: cuánto se oscurece (0–1).
+ * [isSong]: es la portada desenfocada de lo que suena (ver [SongLook]) y no una imagen del usuario;
+ * entonces las barras y tarjetas se vuelven de cristal y dejan ver el color.
+ */
+class Wallpaper(val image: ImageBitmap, val dim: Float, val isSong: Boolean = false)
+
+/** [solid] normalmente; con el fondo de la canción, un velo claro que deja pasar su color. */
+@Composable
+fun glassOr(solid: Color, alpha: Float = 0.1f): Color =
+    if (LocalWallpaper.current?.isSong == true) Color.White.copy(alpha = alpha) else solid
 
 /** null = sin fondo propio: cada pantalla pinta su color de fondo como siempre. */
 val LocalWallpaper = staticCompositionLocalOf<Wallpaper?> { null }

@@ -34,6 +34,10 @@ así que se piden justo antes de reproducir. Si un video falla, se vuelve a toca
 - Orden aleatorio y bucle de 1 vez, 2 veces o siempre.
 - Buscador de la biblioteca que no distingue mayúsculas ni tildes.
 - Playlists con foto propia, o con la carátula de una de sus canciones.
+- Me gusta: el corazón guarda la canción en su propia playlist y la descarga sola.
+- La app toma los colores de la portada de lo que suena (se puede apagar en Ajustes → Tema).
+- Audio o video con un toque, sin perder el punto por donde iba; debajo, el canal y, en
+  los videos de Explorar, los relacionados.
 - Funciona sin conexión: lo descargado no depende de internet.
 
 ## Cómo está construido
@@ -45,7 +49,7 @@ así que se piden justo antes de reproducir. Si un video falla, se vuelve a toca
 | Búsqueda, extracción y descarga | yt-dlp mediante [youtubedl-android](https://github.com/JunkFood02/youtubedl-android) |
 | Trabajo en segundo plano | WorkManager con Foreground Service |
 | Reproductor | Media3 (ExoPlayer y MediaSession) |
-| Base de datos local | Room (playlists) |
+| Base de datos local | Room (playlists y Me gusta) |
 | Historial en la nube | Supabase, con autenticación anónima |
 
 El código sigue una separación por capas:
@@ -57,6 +61,7 @@ download/ Worker de descarga, notificaciones y guardado en la galería
 player/   Servicio de reproducción y su interfaz
 library/  Pantalla de biblioteca
 explore/  Pantalla de búsqueda y reproducción en línea
+likes/    El corazón y la playlist Me gusta
 playlist/ Pantallas de playlists
 ui/       Tema, componentes compartidos y navegación
 ```

@@ -104,7 +104,7 @@ class NewPipeChannels(private val client: OkHttpClient) : ChannelRepository {
 }
 
 /** La imagen más grande que no pase de [maxWidth] (o la primera, si ninguna dice su ancho). */
-private fun List<Image>.best(maxWidth: Int): String? {
+internal fun List<Image>.best(maxWidth: Int): String? {
     val usable = filter { it.url.isNotBlank() }
     return (usable.filter { it.width in 1..maxWidth }.maxByOrNull { it.width } ?: usable.firstOrNull())?.url
 }

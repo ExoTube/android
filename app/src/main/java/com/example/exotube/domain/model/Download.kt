@@ -8,6 +8,8 @@ data class DownloadRequest(
     val format: MediaFormat,
     /** Posición dentro de un carrusel/lista (1 = primero); null si el enlace es un solo video. */
     val playlistIndex: Int? = null,
+    /** La canción de "Me gusta" por la que se descarga sola; null si la pidió el usuario a mano. */
+    val likedKey: String? = null,
 )
 
 /** Etapas por las que pasa una descarga, para mostrarlas en la notificación. */

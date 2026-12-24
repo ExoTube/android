@@ -12,6 +12,7 @@ import com.example.exotube.data.library.ArtworkCache
 import com.example.exotube.data.library.FilteredLibraryRepository
 import com.example.exotube.data.library.MediaStoreDeleter
 import com.example.exotube.data.library.MediaStoreLibraryRepository
+import com.example.exotube.data.likes.RoomLikesRepository
 import com.example.exotube.data.network.ConnectionInfo
 import com.example.exotube.data.network.StreamHttpClient
 import com.example.exotube.data.newpipe.NewPipeChannels
@@ -19,6 +20,7 @@ import com.example.exotube.data.newpipe.NewPipeMediaInfo
 import com.example.exotube.data.newpipe.NewPipeSearch
 import com.example.exotube.data.newpipe.NewPipeStreamResolver
 import com.example.exotube.data.newpipe.NewPipeSuggestions
+import com.example.exotube.data.newpipe.NewPipeVideoDetails
 import com.example.exotube.data.newpipe.NewPipeVideoLists
 import com.example.exotube.data.search.SharedPrefsSearchHistory
 import com.example.exotube.data.playlist.ExoTubeDatabase
@@ -40,6 +42,7 @@ import com.example.exotube.domain.repository.ChannelRepository
 import com.example.exotube.domain.repository.DownloadHistoryRepository
 import com.example.exotube.domain.repository.DownloadScheduler
 import com.example.exotube.domain.repository.LibraryRepository
+import com.example.exotube.domain.repository.LikesRepository
 import com.example.exotube.domain.repository.PlaylistRepository
 import com.example.exotube.domain.repository.MediaDownloader
 import com.example.exotube.domain.repository.MediaFileDeleter
@@ -98,9 +101,14 @@ class AppContainer(context: Context) {
     val onlineCatalog: OnlineCatalogRepository by lazy {
         YtDlpCatalog(
             engine = ytDlpEngine,
-            quickResolver = NewPipeStreamResolver(streamHttpClient),
+            quickResolver = NewPipeStreamResolver(streamHttpClient, onInfo = videoDetails::remember),
             quickSearch = NewPipeSearch(streamHttpClient),
         )
+    }
+
+    /** Lo que va debajo del reproductor: el canal del video y los relacionados. */
+    val videoDetails: NewPipeVideoDetails by lazy {
+        NewPipeVideoDetails(streamHttpClient, NewPipeVideoLists(streamHttpClient, NewPipeSearch(streamHttpClient)))
     }
 
     /** Las predicciones del buscador de Explorar, las mismas que da YouTube al escribir. */
@@ -177,9 +185,14 @@ class AppContainer(context: Context) {
         RoomPlaylistRepository(database.playlistDao(), allMedia, PlaylistCoverStore(appContext))
     }
 
+    /** "Me gusta": el corazón del reproductor, que además descarga lo que está en internet. */
+    val likesRepository: LikesRepository by lazy {
+        RoomLikesRepository(database.likedSongDao(), allMedia, downloadScheduler)
+    }
+
     /** Borra descargas del teléfono y las olvida en playlists e historial. */
     val mediaFileDeleter: MediaFileDeleter by lazy {
-        MediaStoreDeleter(appContext, database.playlistDao(), listeningDao)
+        MediaStoreDeleter(appContext, database.playlistDao(), listeningDao, database.likedSongDao())
     }
 
     // Sin claves en local.properties la app funciona igual, solo que sin historial en la nube.

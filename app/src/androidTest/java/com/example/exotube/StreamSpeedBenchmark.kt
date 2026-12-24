@@ -76,7 +76,7 @@ class StreamSpeedBenchmark {
                     var source: StreamSource? = null
                     var error: Throwable? = null
                     val ms = measureTimeMillis {
-                        source = runCatching { newPipe.resolve(video.url, false, 480) }.onFailure { error = it }.getOrNull()
+                        source = runCatching { newPipe.formats(video.url)?.pick(audioOnly = false, maxHeight = 480) }.onFailure { error = it }.getOrNull()
                     }
                     newPipeTimes += ms
                     log("$id NewPipe  ${ms} ms  ${source?.describe() ?: "FALLO $error"}")

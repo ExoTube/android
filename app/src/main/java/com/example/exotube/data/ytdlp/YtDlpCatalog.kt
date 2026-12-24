@@ -4,10 +4,12 @@ import android.os.SystemClock
 import android.util.Log
 import com.example.exotube.data.newpipe.NewPipeSearch
 import com.example.exotube.data.newpipe.NewPipeStreamResolver
+import com.example.exotube.data.newpipe.StreamFormats
 import com.example.exotube.domain.model.MediaError
 import com.example.exotube.domain.model.OnlineVideo
 import com.example.exotube.domain.model.StreamSource
 import com.example.exotube.domain.model.VideoPage
+import com.example.exotube.domain.model.VideoQuality
 import com.example.exotube.domain.repository.OnlineCatalogRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -139,16 +141,17 @@ class YtDlpCatalog(
         audioOnly: Boolean,
         maxHeight: Int,
     ): Result<StreamSource> {
-        // La calidad forma parte de la clave: el 480p guardado no sirve a quien pide 1080p.
-        val key = cacheKeyPrefix(video) + if (audioOnly) "audio" else "${maxHeight}p"
+        val key = cacheKeyPrefix(video) + streamKey(audioOnly, maxHeight)
         cache.get(key)?.let {
             Log.d(TAG, "Dirección reutilizada de la caché: ${video.id}")
             return Result.success(it)
         }
 
-        quickResolve(video, audioOnly, maxHeight)?.let { source ->
-            cache.put(key, source)
-            return Result.success(source)
+        quickFormats(video)?.let { formats ->
+            // La respuesta trae todos los formatos: se guardan ya los enlaces del otro modo y de
+            // las demás calidades, y cambiar luego no cuesta otra consulta.
+            allStreams(formats, maxHeight).forEach { (name, source) -> cache.put(cacheKeyPrefix(video) + name, source) }
+            formats.pick(audioOnly, maxHeight)?.let { return Result.success(it) }
         }
 
         return try {
@@ -157,6 +160,13 @@ class YtDlpCatalog(
             val source = toStreamSource(urls, audioOnly)
                 ?: return Result.failure(MediaError.NoMediaFound)
             cache.put(key, source)
+            // El sonido de un video es el mismo enlace que se usaría en modo audio.
+            if (source is StreamSource.Separate) {
+                cache.put(
+                    cacheKeyPrefix(video) + streamKey(audioOnly = true, maxHeight),
+                    StreamSource.Single(source.audioUrl, hasVideo = false),
+                )
+            }
             Log.d(TAG, "Resuelto ${video.id} con yt-dlp en ${SystemClock.elapsedRealtime() - startMs} ms")
             Result.success(source)
         } catch (e: CancellationException) {
@@ -180,12 +190,12 @@ class YtDlpCatalog(
      * El camino rápido. Devuelve null (y entonces se usa yt-dlp) si no está disponible, si ese
      * video ya falló por aquí o si NewPipe no lo consigue a tiempo, por la razón que sea.
      */
-    private suspend fun quickResolve(video: OnlineVideo, audioOnly: Boolean, maxHeight: Int): StreamSource? {
+    private suspend fun quickFormats(video: OnlineVideo): StreamFormats? {
         val resolver = quickResolver ?: return null
         if (synchronized(quickFailed) { video.id in quickFailed }) return null
         val startMs = SystemClock.elapsedRealtime()
         return try {
-            withTimeoutOrNull(QUICK_TIMEOUT_MS) { resolver.resolve(video.url, audioOnly, maxHeight) }
+            withTimeoutOrNull(QUICK_TIMEOUT_MS) { resolver.formats(video.url) }
                 ?.also { Log.d(TAG, "Resuelto ${video.id} con NewPipe en ${SystemClock.elapsedRealtime() - startMs} ms") }
         } catch (e: CancellationException) {
             throw e
@@ -250,6 +260,20 @@ class YtDlpCatalog(
 
         /** Modo ahorro de datos: solo el sonido, sin caer nunca a un formato con imagen. */
         const val AUDIO_ONLY_FORMAT = "ba[protocol^=http]"
+    }
+}
+
+/** Con qué nombre se guarda el enlace de un modo y una calidad: el 480p no sirve a quien pide 1080p. */
+internal fun streamKey(audioOnly: Boolean, maxHeight: Int): String = if (audioOnly) "audio" else "${maxHeight}p"
+
+/**
+ * Todos los enlaces que se pueden sacar de una sola respuesta de YouTube: el de solo sonido y el
+ * de cada calidad que ofrece la app (más [maxHeight], la que se pidió), cada uno con su [streamKey].
+ */
+internal fun allStreams(formats: StreamFormats, maxHeight: Int): Map<String, StreamSource> = buildMap {
+    formats.pick(audioOnly = true, maxHeight)?.let { put(streamKey(audioOnly = true, maxHeight), it) }
+    (VideoQuality.entries.mapNotNull { it.maxHeight } + maxHeight).forEach { height ->
+        formats.pick(audioOnly = false, height)?.let { put(streamKey(audioOnly = false, height), it) }
     }
 }
 
